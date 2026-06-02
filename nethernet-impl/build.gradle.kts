@@ -1,0 +1,25 @@
+plugins {
+    id("java-library")
+}
+
+dependencies {
+    api(libs.protocol)
+    api(libs.webrtc.java)
+    api(libs.netty.codec.http)
+    api(libs.netty.codec.haproxy)
+    api(libs.netty.handler)
+    api(libs.jose4j)
+
+    runtimeOnly("dev.onvoid.webrtc:webrtc-java:${libs.versions.webrtc.get()}:linux-x86_64")
+    runtimeOnly("dev.onvoid.webrtc:webrtc-java:${libs.versions.webrtc.get()}:windows-x86_64")
+    runtimeOnly("dev.onvoid.webrtc:webrtc-java:${libs.versions.webrtc.get()}:macos-x86_64")
+    runtimeOnly("dev.onvoid.webrtc:webrtc-java:${libs.versions.webrtc.get()}:macos-aarch64")
+
+    compileOnly(libs.network)
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+    withSourcesJar()
+}
