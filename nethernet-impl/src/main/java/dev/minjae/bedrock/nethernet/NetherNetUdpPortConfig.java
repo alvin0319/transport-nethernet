@@ -14,7 +14,7 @@ public final class NetherNetUdpPortConfig {
     private final int maxPort;
 
     private NetherNetUdpPortConfig(List<Entry> entries) {
-        this.entries = Collections.unmodifiableList(new ArrayList<>(entries));
+        this.entries = List.copyOf(entries);
         int min = 0, max = 0;
         for (Entry e : entries) {
             if (e.constraintOnly) {
