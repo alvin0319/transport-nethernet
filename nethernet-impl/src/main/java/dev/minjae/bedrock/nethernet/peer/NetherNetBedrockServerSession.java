@@ -1,5 +1,6 @@
 package dev.minjae.bedrock.nethernet.peer;
 
+import dev.minjae.bedrock.nethernet.identity.PlayerIdentity;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.util.internal.logging.InternalLogger;
 import io.netty.util.internal.logging.InternalLoggerFactory;
@@ -16,6 +17,10 @@ public class NetherNetBedrockServerSession extends BedrockServerSession {
 
     public NetherNetBedrockServerSession(BedrockPeer peer, int subClientId) {
         super(peer, subClientId);
+    }
+
+    public PlayerIdentity getPlayerIdentity() {
+        return ((NetherNetBedrockPeer) getPeer()).getNetherNetChannel().getPlayerIdentity();
     }
 
     @Override

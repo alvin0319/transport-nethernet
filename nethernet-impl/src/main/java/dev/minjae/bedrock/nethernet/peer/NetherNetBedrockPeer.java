@@ -1,5 +1,6 @@
 package dev.minjae.bedrock.nethernet.peer;
 
+import dev.minjae.bedrock.nethernet.channel.NetherNetChannel;
 import dev.minjae.bedrock.nethernet.codec.NetherNetCompressionDecoder;
 import dev.minjae.bedrock.nethernet.codec.NetherNetCompressionEncoder;
 import dev.minjae.bedrock.nethernet.codec.NetherNetEncryptionDecoder;
@@ -27,6 +28,10 @@ public class NetherNetBedrockPeer extends BedrockPeer {
 
     public NetherNetBedrockPeer(Channel channel, BedrockSessionFactory sessionFactory) {
         super(channel, sessionFactory);
+    }
+
+    public NetherNetChannel getNetherNetChannel() {
+        return (NetherNetChannel) channel;
     }
 
     @Override

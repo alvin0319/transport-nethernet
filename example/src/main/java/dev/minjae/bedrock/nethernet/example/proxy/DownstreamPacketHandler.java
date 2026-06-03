@@ -1,23 +1,27 @@
 package dev.minjae.bedrock.nethernet.example.proxy;
 
-import io.netty.channel.Channel;
 import java.security.KeyPair;
 import java.security.interfaces.ECPublicKey;
 import java.util.Base64;
 import java.util.Map;
 import javax.crypto.SecretKey;
 import org.cloudburstmc.protocol.bedrock.data.PacketCompressionAlgorithm;
-import org.cloudburstmc.protocol.bedrock.netty.codec.batch.BedrockBatchDecoder;
+import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
+import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketHandler;
 import org.cloudburstmc.protocol.bedrock.packet.ClientToServerHandshakePacket;
 import org.cloudburstmc.protocol.bedrock.packet.DisconnectPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ItemComponentPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LoginPacket;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkSettingsPacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayStatusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ServerToClientHandshakePacket;
+import org.cloudburstmc.protocol.bedrock.packet.StartGamePacket;
 import org.cloudburstmc.protocol.bedrock.util.EncryptionUtils;
 import org.cloudburstmc.protocol.bedrock.util.JsonUtils;
+import org.cloudburstmc.protocol.common.DefinitionRegistry;
 import org.cloudburstmc.protocol.common.PacketSignal;
+import org.cloudburstmc.protocol.common.SimpleDefinitionRegistry;
 import org.jose4j.json.JsonUtil;
 import org.jose4j.jws.JsonWebSignature;
 import org.jose4j.jwx.HeaderParameterNames;
@@ -82,30 +86,51 @@ public class DownstreamPacketHandler implements BedrockPacketHandler {
         return PacketSignal.HANDLED;
     }
 
+    public PacketSignal handle(ItemComponentPacket packet) {
+        SimpleDefinitionRegistry<ItemDefinition> r = new SimpleDefinitionRegistry.Builder<ItemDefinition>()
+                .addAll(packet.getItems()).build();
+        downstream.getPeer().getCodecHelper().setItemDefinitions(r);
+        upstream.getPeer().getCodecHelper().setItemDefinitions(r);
+        return PacketSignal.UNHANDLED;
+    }
+
+    public PacketSignal handle(StartGamePacket packet) {
+        DefinitionRegistry<BlockDefinition> r = new DefinitionRegistry<>() {
+            @Override
+            public BlockDefinition getDefinition(int runtimeId) {
+                return new UnknownBlockDefinition(runtimeId);
+            }
+
+            @Override
+            public boolean isRegistered(BlockDefinition definition) {
+                return true;
+            }
+
+            public static class UnknownBlockDefinition implements BlockDefinition {
+
+                private final int runtimeId;
+
+                public UnknownBlockDefinition(int runtimeId) {
+                    this.runtimeId = runtimeId;
+                }
+
+                @Override
+                public int getRuntimeId() {
+                    return runtimeId;
+                }
+            }
+        };
+        downstream.getPeer().getCodecHelper().setBlockDefinitions(r);
+        upstream.getPeer().getCodecHelper().setBlockDefinitions(r);
+        return PacketSignal.UNHANDLED;
+    }
+
     @Override
     public PacketSignal handle(PlayStatusPacket packet) {
         if (packet.getStatus() == PlayStatusPacket.Status.LOGIN_SUCCESS) {
             logger.info("Login accepted");
-            installBatchForwarders();
         }
         return PacketSignal.UNHANDLED;
-    }
-
-    private void installBatchForwarders() {
-        Channel upCh = upstream.getPeer().getChannel();
-        Channel downCh = downstream.getPeer().getChannel();
-
-        upCh.pipeline().addBefore(
-                BedrockBatchDecoder.NAME, ProxyBatchForwardingHandler.NAME,
-                new ProxyBatchForwardingHandler(downCh));
-        downCh.pipeline().addBefore(
-                BedrockBatchDecoder.NAME, ProxyBatchForwardingHandler.NAME,
-                new ProxyBatchForwardingHandler(upCh));
-
-        downstream.setPacketHandler(new ForwardingHandler(upstream));
-        upstream.setPacketHandler(new ForwardingHandler(downstream));
-
-        logger.debug("Forwarding batches directly between channels");
     }
 
     @Override

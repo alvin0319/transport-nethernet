@@ -38,10 +38,8 @@ public final class SdpUtils {
     public static String stripIdentity(String sdp) {
         String separator = sdp.contains("\r\n") ? "\r\n" : "\n";
         StringBuilder out = new StringBuilder();
-        boolean inSession = true;
         for (String line : sdp.split("\r?\n")) {
-            if (inSession && line.startsWith("m=")) inSession = false;
-            if (inSession && line.startsWith("a=identity:")) continue;
+            if (line.startsWith("a=identity:")) continue;
             out.append(line).append(separator);
         }
         return out.toString();
@@ -52,16 +50,28 @@ public final class SdpUtils {
         String[] lines = sdp.split("\r?\n");
         StringBuilder out = new StringBuilder();
 
-        int lastFingerprintIdx = -1;
+        int firstMLineIdx = -1;
+        int lastSessionFingerprintIdx = -1;
         for (int i = 0; i < lines.length; i++) {
-            if (lines[i].startsWith("a=fingerprint:") && !hasMBefore(lines, i)) {
-                lastFingerprintIdx = i;
+            if (lines[i].startsWith("m=")) {
+                firstMLineIdx = i;
+                break;
+            }
+            if (lines[i].startsWith("a=fingerprint:")) {
+                lastSessionFingerprintIdx = i;
             }
         }
 
+        int insertAfterIdx = lastSessionFingerprintIdx >= 0
+                ? lastSessionFingerprintIdx
+                : (firstMLineIdx > 0 ? firstMLineIdx - 1 : -1);
+
         for (int i = 0; i < lines.length; i++) {
+            if (i == firstMLineIdx && insertAfterIdx < 0) {
+                out.append("a=identity:").append(identityValue).append(separator);
+            }
             out.append(lines[i]).append(separator);
-            if (i == lastFingerprintIdx) {
+            if (i == insertAfterIdx) {
                 out.append("a=identity:").append(identityValue).append(separator);
             }
         }
@@ -94,13 +104,6 @@ public final class SdpUtils {
             }
         }
         return out.toString();
-    }
-
-    private static boolean hasMBefore(String[] lines, int idx) {
-        for (int i = 0; i < idx; i++) {
-            if (lines[i].startsWith("m=")) return true;
-        }
-        return false;
     }
 
     private static CandidateLine parseCandidateLine(String line) {

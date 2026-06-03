@@ -1,8 +1,10 @@
 package dev.minjae.bedrock.nethernet.channel;
 
+import dev.minjae.bedrock.nethernet.identity.PlayerIdentity;
 import dev.onvoid.webrtc.RTCDataChannel;
 import dev.onvoid.webrtc.RTCDataChannelBuffer;
 import dev.onvoid.webrtc.RTCDataChannelObserver;
+import dev.onvoid.webrtc.RTCDataChannelState;
 import dev.onvoid.webrtc.RTCPeerConnection;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.AbstractChannel;
@@ -30,6 +32,8 @@ public class NetherNetChannel extends AbstractChannel {
     private volatile RTCDataChannel reliableChannel;
     private volatile RTCDataChannel unreliableChannel;
     private volatile boolean active = false;
+    private volatile boolean closed = false;
+    private PlayerIdentity playerIdentity;
 
     private static final ChannelMetadata METADATA = new ChannelMetadata(false);
 
@@ -38,6 +42,14 @@ public class NetherNetChannel extends AbstractChannel {
         this.peerConnection = peerConnection;
         this.remoteAddress = remoteAddress;
         this.config = new NetherNetChannelConfig(this);
+    }
+
+    public PlayerIdentity getPlayerIdentity() {
+        return playerIdentity;
+    }
+
+    public void setPlayerIdentity(PlayerIdentity identity) {
+        this.playerIdentity = identity;
     }
 
     public void onReliableDataChannel(RTCDataChannel channel) {
@@ -49,7 +61,7 @@ public class NetherNetChannel extends AbstractChannel {
 
             @Override
             public void onStateChange() {
-                var state = channel.getState();
+                RTCDataChannelState state = channel.getState();
                 log.debug("ReliableDataChannel state -> {} (remote={})", state, remoteAddress);
                 switch (state) {
                     case OPEN:
@@ -57,7 +69,7 @@ public class NetherNetChannel extends AbstractChannel {
                         break;
                     case CLOSED:
                     case CLOSING:
-                        eventLoop().execute(() -> pipeline().fireChannelInactive());
+                        eventLoop().execute(NetherNetChannel.this::fireChannelInactive);
                         break;
                     default:
                         break;
@@ -70,9 +82,15 @@ public class NetherNetChannel extends AbstractChannel {
                 byte[] bytes = new byte[data.remaining()];
                 data.get(bytes);
                 ByteBuf buf = alloc().buffer(bytes.length).writeBytes(bytes);
-                eventLoop().execute(() -> pipeline().fireChannelRead(buf));
+                eventLoop().execute(() -> {
+                    pipeline().fireChannelRead(buf);
+                    pipeline().fireChannelReadComplete();
+                });
             }
         });
+        if (channel.getState() == RTCDataChannelState.OPEN) {
+            fireChannelActive();
+        }
     }
 
     public void onUnreliableDataChannel(RTCDataChannel channel) {
@@ -84,6 +102,11 @@ public class NetherNetChannel extends AbstractChannel {
 
             @Override
             public void onStateChange() {
+                RTCDataChannelState state = channel.getState();
+                log.debug("UnreliableDataChannel state -> {} (remote={})", state, remoteAddress);
+                if (state == RTCDataChannelState.CLOSED || state == RTCDataChannelState.CLOSING) {
+                    eventLoop().execute(NetherNetChannel.this::fireChannelInactive);
+                }
             }
 
             @Override
@@ -92,7 +115,10 @@ public class NetherNetChannel extends AbstractChannel {
                 byte[] bytes = new byte[data.remaining()];
                 data.get(bytes);
                 ByteBuf buf = alloc().buffer(bytes.length).writeBytes(bytes);
-                eventLoop().execute(() -> pipeline().fireChannelRead(buf));
+                eventLoop().execute(() -> {
+                    pipeline().fireChannelRead(buf);
+                    pipeline().fireChannelReadComplete();
+                });
             }
         });
     }
@@ -102,6 +128,13 @@ public class NetherNetChannel extends AbstractChannel {
             active = true;
             log.info("Channel active (WebRTC connected) remote={}", remoteAddress);
             pipeline().fireChannelActive();
+        }
+    }
+
+    private void fireChannelInactive() {
+        if (active) {
+            active = false;
+            pipeline().fireChannelInactive();
         }
     }
 
@@ -117,7 +150,7 @@ public class NetherNetChannel extends AbstractChannel {
 
     @Override
     public boolean isOpen() {
-        return true;
+        return !closed;
     }
 
     @Override
@@ -147,8 +180,10 @@ public class NetherNetChannel extends AbstractChannel {
 
     @Override
     protected void doClose() {
-        log.info("Channel closing remote={}", remoteAddress);
+        if (closed) return;
+        closed = true;
         active = false;
+        log.info("Channel closing remote={}", remoteAddress);
         RTCDataChannel r = reliableChannel;
         RTCDataChannel u = unreliableChannel;
         if (r != null) {
@@ -179,24 +214,35 @@ public class NetherNetChannel extends AbstractChannel {
 
     @Override
     protected void doWrite(ChannelOutboundBuffer in) throws Exception {
-        RTCDataChannel channel = reliableChannel;
         for (; ; ) {
             Object msg = in.current();
             if (msg == null) break;
-            if (msg instanceof ByteBuf) {
+
+            if (msg instanceof NetherNetUnreliableFrame) {
+                NetherNetUnreliableFrame frame = (NetherNetUnreliableFrame) msg;
+                ByteBuf buf = frame.data;
+                try {
+                    RTCDataChannel uc = unreliableChannel;
+                    if (uc == null) {
+                        in.remove(new IllegalStateException("UnreliableDataChannel not yet open"));
+                        continue;
+                    }
+                    byte[] bytes = new byte[buf.readableBytes()];
+                    buf.getBytes(buf.readerIndex(), bytes);
+                    uc.send(new RTCDataChannelBuffer(ByteBuffer.wrap(bytes), true));
+                } finally {
+                    buf.release();
+                }
+            } else if (msg instanceof ByteBuf) {
                 ByteBuf buf = (ByteBuf) msg;
-                if (channel == null) {
+                RTCDataChannel rc = reliableChannel;
+                if (rc == null) {
                     in.remove(new IllegalStateException("ReliableDataChannel not yet open"));
                     continue;
                 }
-                byte[] bytes;
-                if (buf.hasArray()) {
-                    bytes = buf.array();
-                } else {
-                    bytes = new byte[buf.readableBytes()];
-                    buf.getBytes(buf.readerIndex(), bytes);
-                }
-                channel.send(new RTCDataChannelBuffer(ByteBuffer.wrap(bytes), true));
+                byte[] bytes = new byte[buf.readableBytes()];
+                buf.getBytes(buf.readerIndex(), bytes);
+                rc.send(new RTCDataChannelBuffer(ByteBuffer.wrap(bytes), true));
             }
             in.remove();
         }

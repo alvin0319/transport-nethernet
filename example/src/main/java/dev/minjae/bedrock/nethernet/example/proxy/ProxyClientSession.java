@@ -20,12 +20,9 @@ public class ProxyClientSession extends BedrockClientSession {
 
     @Override
     protected void onPacket(BedrockPacketWrapper wrapper) {
-        logger.debug("downstream->client  pkt={} handler={}",
-                wrapper.getPacketId(),
-                packetHandler != null ? packetHandler.getClass().getSimpleName() : "null");
         if (packetHandler != null && packetHandler.handlePacket(wrapper.getPacket()) == PacketSignal.HANDLED) {
             return;
         }
-        ProxyServerSession.forwardRaw(wrapper, upstream);
+        upstream.sendPacket(wrapper.retain().getPacket());
     }
 }

@@ -21,8 +21,12 @@ import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpServerCodec;
 import io.netty.handler.ssl.SslContext;
 import java.net.InetSocketAddress;
+import java.util.function.Predicate;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 
 public class NetherNetSignalingServer {
+
+    private static final int MAX_SDP_BODY_BYTES = 262144;
 
     private final InetSocketAddress bindAddress;
     private final NetherNetServerInitializer channelInitializer;
@@ -33,6 +37,7 @@ public class NetherNetSignalingServer {
     private final PeerConnectionFactory peerConnectionFactory;
     private final EventLoopGroup bossGroup;
     private final EventLoopGroup workerGroup;
+    private final Predicate<BedrockPacket> unreliablePackets;
 
     private Channel serverChannel;
 
@@ -43,7 +48,8 @@ public class NetherNetSignalingServer {
                                     NetherNetUdpPortConfig udpPortConfig,
                                     SslContext sslContext,
                                     EventLoopGroup bossGroup,
-                                    EventLoopGroup workerGroup) {
+                                    EventLoopGroup workerGroup,
+                                    Predicate<BedrockPacket> unreliablePackets) {
         this.bindAddress = bindAddress;
         this.channelInitializer = channelInitializer;
         this.assertionProducer = new ServerAssertionProducer(identityConfig);
@@ -53,6 +59,7 @@ public class NetherNetSignalingServer {
         this.peerConnectionFactory = new PeerConnectionFactory();
         this.bossGroup = bossGroup;
         this.workerGroup = workerGroup;
+        this.unreliablePackets = unreliablePackets;
     }
 
     public ChannelFuture bind() {
@@ -76,7 +83,7 @@ public class NetherNetSignalingServer {
                         }
 
                         p.addLast("http-codec", new HttpServerCodec());
-                        p.addLast("http-aggregator", new HttpObjectAggregator(65536));
+                        p.addLast("http-aggregator", new HttpObjectAggregator(MAX_SDP_BODY_BYTES));
                         p.addLast("nethernet-signaling",
                                 new NetherNetSignalingHandler(
                                         channelInitializer,
@@ -84,7 +91,8 @@ public class NetherNetSignalingServer {
                                         proxyConfig,
                                         udpPortConfig,
                                         peerConnectionFactory,
-                                        workerGroup));
+                                        workerGroup,
+                                        unreliablePackets));
                     }
                 });
 

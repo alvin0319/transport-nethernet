@@ -1,5 +1,6 @@
 package dev.minjae.bedrock.nethernet.codec;
 
+import dev.minjae.bedrock.nethernet.channel.NetherNetUnreliableFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.MessageToMessageEncoder;
@@ -33,17 +34,24 @@ public class NetherNetCompressionEncoder extends MessageToMessageEncoder<Bedrock
 
         ByteBuf compressed = compression.encode(ctx, uncompressed);
         try {
+            ByteBuf output;
             if (this.prefixed) {
                 CompressionAlgorithm algo = compression.getAlgorithm();
                 int header = PacketCompressionAlgorithm.ZLIB.equals(algo) ? 0x00
                         : PacketCompressionAlgorithm.SNAPPY.equals(algo) ? 0x01
                           : 0xff;
-                ByteBuf prefixedBuf = ctx.alloc().ioBuffer(1 + compressed.readableBytes());
-                prefixedBuf.writeByte(header);
-                prefixedBuf.writeBytes(compressed);
-                out.add(prefixedBuf);
+                output = ctx.alloc().ioBuffer(1 + compressed.readableBytes());
+                output.writeByte(header);
+                output.writeBytes(compressed);
             } else {
-                out.add(compressed.retain());
+                output = compressed.retain();
+            }
+
+            Boolean unreliable = ctx.channel().attr(NetherNetUnreliableRouter.WRITE_UNRELIABLE_ATTR).getAndSet(null);
+            if (Boolean.TRUE.equals(unreliable)) {
+                out.add(new NetherNetUnreliableFrame(output));
+            } else {
+                out.add(output);
             }
         } finally {
             compressed.release();

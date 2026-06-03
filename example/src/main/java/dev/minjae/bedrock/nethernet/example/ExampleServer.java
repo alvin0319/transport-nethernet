@@ -18,6 +18,7 @@ import java.security.spec.ECGenParameterSpec;
 import java.util.Arrays;
 import org.cloudburstmc.protocol.bedrock.BedrockPeer;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
+import org.cloudburstmc.protocol.bedrock.data.EncodingSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -67,6 +68,7 @@ public class ExampleServer {
                     @Override
                     protected void initSession(BedrockServerSession session) {
                         ProxyServerSession proxy = (ProxyServerSession) session;
+                        session.getPeer().getCodecHelper().setEncodingSettings(EncodingSettings.UNLIMITED);
                         proxy.setPacketHandler(new UpstreamPacketHandler(proxy, upstreamAddress, downstreamGroup));
                     }
                 })

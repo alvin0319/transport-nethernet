@@ -16,10 +16,18 @@ dependencies {
     runtimeOnly("dev.onvoid.webrtc:webrtc-java:${libs.versions.webrtc.get()}:macos-aarch64")
 
     compileOnly(libs.network)
+
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.1")
+    testImplementation(libs.netty.buffer)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 java {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
     withSourcesJar()
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

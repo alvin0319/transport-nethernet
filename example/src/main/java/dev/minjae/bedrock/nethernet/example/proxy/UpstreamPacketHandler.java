@@ -11,6 +11,7 @@ import org.cloudburstmc.netty.channel.raknet.RakChannelFactory;
 import org.cloudburstmc.netty.channel.raknet.config.RakChannelOption;
 import org.cloudburstmc.protocol.bedrock.BedrockPeer;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.Bedrock_v1001;
+import org.cloudburstmc.protocol.bedrock.data.EncodingSettings;
 import org.cloudburstmc.protocol.bedrock.data.PacketCompressionAlgorithm;
 import org.cloudburstmc.protocol.bedrock.netty.initializer.BedrockChannelInitializer;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketHandler;
@@ -27,6 +28,8 @@ public class UpstreamPacketHandler implements BedrockPacketHandler {
     private final ProxyServerSession session;
     private final InetSocketAddress targetAddress;
     private final EventLoopGroup eventLoopGroup;
+
+    private ProxyClientSession downstream;
 
     public static Logger logger = LoggerFactory.getLogger(UpstreamPacketHandler.class);
 
@@ -80,6 +83,14 @@ public class UpstreamPacketHandler implements BedrockPacketHandler {
         return PacketSignal.HANDLED;
     }
 
+    @Override
+    public void onDisconnect(CharSequence reason) {
+        logger.info("Upstream disconnect: reason={}", reason);
+        if (downstream != null) {
+            downstream.disconnect(reason);
+        }
+    }
+
     private void connectDownstream(LoginPacket forgedLogin, KeyPair proxyKeyPair) {
         Bootstrap bootstrap = new Bootstrap()
                 .group(eventLoopGroup)
@@ -100,7 +111,9 @@ public class UpstreamPacketHandler implements BedrockPacketHandler {
                     @Override
                     protected void initSession(ProxyClientSession downstream) {
                         session.setDownstream(downstream);
+                        UpstreamPacketHandler.this.downstream = downstream;
                         downstream.setCodec(Bedrock_v1001.CODEC);
+                        downstream.getPeer().getCodecHelper().setEncodingSettings(EncodingSettings.UNLIMITED);
                         downstream.setPacketHandler(
                                 new DownstreamPacketHandler(downstream, session, forgedLogin, proxyKeyPair));
 
