@@ -16,7 +16,7 @@ public class NetherNetUnreliableRouter extends ChannelOutboundHandlerAdapter {
 
     @SuppressWarnings("unchecked")
     public static final AttributeKey<Predicate<BedrockPacket>> UNRELIABLE_PACKETS_ATTR =
-            (AttributeKey<?>) AttributeKey.valueOf("nethernet.unreliablePackets");
+            (AttributeKey<Predicate<BedrockPacket>>) (Object) AttributeKey.valueOf("nethernet.unreliablePackets");
 
     public static final AttributeKey<Boolean> WRITE_UNRELIABLE_ATTR =
             AttributeKey.valueOf("nethernet.writeUnreliable");

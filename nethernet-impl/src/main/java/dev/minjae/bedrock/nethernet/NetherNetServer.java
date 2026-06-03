@@ -1,14 +1,14 @@
 package dev.minjae.bedrock.nethernet;
 
-import dev.minjae.bedrock.nethernet.identity.NetherNetIdentityConfig;
 import dev.minjae.bedrock.nethernet.initializer.NetherNetServerInitializer;
 import dev.minjae.bedrock.nethernet.signaling.NetherNetSignalingServer;
-import dev.minjae.bedrock.nethernet.signaling.proxy.NetherNetProxyConfig;
 import io.netty.channel.ChannelFuture;
+import io.netty.channel.ChannelOption;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.nio.NioEventLoopGroup;
-import io.netty.handler.ssl.SslContext;
 import java.net.InetSocketAddress;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
@@ -57,16 +57,21 @@ public class NetherNetServer {
         this.workerGroup = ownLoops ? new NioEventLoopGroup() : builder.workerGroup;
         this.ownEventLoops = ownLoops;
 
+        Predicate<BedrockPacket> unreliable = builder.option(NetherNetChannelOption.UNRELIABLE_PACKETS);
+        if (unreliable == null) {
+            unreliable = p -> DEFAULT_UNRELIABLE_PACKETS.contains(p.getClass());
+        }
+
         this.signalingServer = new NetherNetSignalingServer(
                 builder.bindAddress,
                 builder.initializer,
-                builder.identityConfig,
-                builder.proxyConfig,
-                builder.udpPortConfig,
-                builder.sslContext,
+                builder.option(NetherNetChannelOption.IDENTITY),
+                builder.option(NetherNetChannelOption.PROXY),
+                builder.option(NetherNetChannelOption.UDP_PORTS),
+                builder.option(NetherNetChannelOption.TLS),
                 bossGroup,
                 workerGroup,
-                builder.unreliablePackets);
+                unreliable);
     }
 
     public ChannelFuture start() {
@@ -87,15 +92,10 @@ public class NetherNetServer {
 
     public static final class Builder {
         private InetSocketAddress bindAddress;
-        private NetherNetIdentityConfig identityConfig;
         private NetherNetServerInitializer initializer;
-        private NetherNetProxyConfig proxyConfig;
-        private NetherNetUdpPortConfig udpPortConfig;
-        private SslContext sslContext;
         private EventLoopGroup bossGroup;
         private EventLoopGroup workerGroup;
-        private Predicate<BedrockPacket> unreliablePackets =
-                p -> DEFAULT_UNRELIABLE_PACKETS.contains(p.getClass());
+        private final Map<ChannelOption<?>, Object> options = new LinkedHashMap<>();
 
         public Builder bind(InetSocketAddress address) {
             this.bindAddress = address;
@@ -106,28 +106,8 @@ public class NetherNetServer {
             return bind(new InetSocketAddress(port));
         }
 
-        public Builder identity(NetherNetIdentityConfig config) {
-            this.identityConfig = config;
-            return this;
-        }
-
         public Builder initializer(NetherNetServerInitializer init) {
             this.initializer = init;
-            return this;
-        }
-
-        public Builder proxy(NetherNetProxyConfig config) {
-            this.proxyConfig = config;
-            return this;
-        }
-
-        public Builder udpPorts(NetherNetUdpPortConfig config) {
-            this.udpPortConfig = config;
-            return this;
-        }
-
-        public Builder tls(SslContext sslContext) {
-            this.sslContext = sslContext;
             return this;
         }
 
@@ -137,18 +117,19 @@ public class NetherNetServer {
             return this;
         }
 
-        public Builder unreliablePackets(Predicate<BedrockPacket> predicate) {
-            this.unreliablePackets = predicate;
+        public <T> Builder option(ChannelOption<T> option, T value) {
+            options.put(option, value);
             return this;
         }
 
-        public Builder unreliablePackets(Set<Class<? extends BedrockPacket>> packetClasses) {
-            return unreliablePackets(p -> packetClasses.contains(p.getClass()));
+        @SuppressWarnings("unchecked")
+        <T> T option(ChannelOption<T> key) {
+            return (T) options.get(key);
         }
 
         public NetherNetServer build() {
             if (bindAddress == null) throw new IllegalStateException("bind address is required");
-            if (identityConfig == null) throw new IllegalStateException("identity config is required");
+            if (option(NetherNetChannelOption.IDENTITY) == null) throw new IllegalStateException("identity config is required");
             if (initializer == null) throw new IllegalStateException("channel initializer is required");
             return new NetherNetServer(this);
         }

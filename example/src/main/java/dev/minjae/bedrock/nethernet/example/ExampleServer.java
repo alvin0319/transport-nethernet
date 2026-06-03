@@ -1,5 +1,6 @@
 package dev.minjae.bedrock.nethernet.example;
 
+import dev.minjae.bedrock.nethernet.NetherNetChannelOption;
 import dev.minjae.bedrock.nethernet.NetherNetServer;
 import dev.minjae.bedrock.nethernet.example.proxy.ProxyServerSession;
 import dev.minjae.bedrock.nethernet.example.proxy.UpstreamPacketHandler;
@@ -57,8 +58,8 @@ public class ExampleServer {
 
         NetherNetServer server = NetherNetServer.builder()
                 .bind(new InetSocketAddress(BIND_IP, BIND_PORT))
-                .tls(sslCtx)
-                .identity(identity)
+                .option(NetherNetChannelOption.TLS, sslCtx)
+                .option(NetherNetChannelOption.IDENTITY, identity)
                 .initializer(new NetherNetServerInitializer() {
                     @Override
                     protected BedrockServerSession createSession0(BedrockPeer peer, int subClientId) {
